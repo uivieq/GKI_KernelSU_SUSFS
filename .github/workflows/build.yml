@@ -279,6 +279,21 @@ jobs:
         if: (contains(inputs.feature_set, 'BBG') || inputs.feature_set == 'All')
         uses: ./.github/actions/bbg
 
+      - name: Integrate NoMount Built-in
+        if: inputs.version == 'android16-6.12'
+        shell: bash
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          curl -LSs "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/setup.sh" | bash -s v2.4.0
+          if [ -L common/fs/nomount ]; then
+            rm -f common/fs/nomount
+            mkdir -p common/fs/nomount
+            cp -rf NoMount/kernel/src/* common/fs/nomount/
+          fi
+          echo "CONFIG_NOMOUNT=y" >> common/wild_defconfig.fragment
+          echo "[+] Integrated NoMount v2.4.0 built-in (CONFIG_NOMOUNT=y)"
+
       - name: Setup Networking
         if: contains(inputs.feature_set, 'NET') || inputs.feature_set == 'All'
         uses: ./.github/actions/networking
