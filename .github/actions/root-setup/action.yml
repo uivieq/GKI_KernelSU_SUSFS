@@ -232,6 +232,17 @@ runs:
         done
 
 
+    - name: Provide weak fallback for susfs_is_fuse_dirent_sus_path in FinaSU
+      if: inputs.flavor == 'finasu'
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel
+      run: |
+        F="FinaSU/kernel/feature/path_hide.c"
+        if [ -f "$F" ] && grep -q 'extern bool susfs_is_fuse_dirent_sus_path' "$F"; then
+          sed -i 's|extern bool susfs_is_fuse_dirent_sus_path(struct super_block \*sb, u64 ino);|bool __weak susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino) { (void)sb; (void)ino; return false; }|' "$F"
+          echo "Patched weak susfs_is_fuse_dirent_sus_path fallback in $F"
+        fi
+
     # DISABLED 2026-12-13: BakaSU ee6f4c6d dropped the unconditional $(error)
     # tail from susfs_compat.mk upstream (file is 16 probe lines now), so there
     # is nothing left to soften and every BakaSU leg prints it as a no-op.
