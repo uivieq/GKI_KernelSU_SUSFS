@@ -275,6 +275,31 @@ jobs:
           sublevel: ${{ steps.extract.outputs.sublevel }}
           root_flavor: ${{ inputs.root_flavor }}
 
+      - name: Fix FinaSU SUSFS syscall tracepoint unmark
+        if: inputs.root_flavor == 'finasu'
+        shell: bash
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          hits = list(pathlib.Path('.').rglob('hook/setuid_hook.c'))
+          assert hits, 'setuid_hook.c not found'
+          for p in hits:
+              s = p.read_text()
+              if 'ksu_handle_susfs_setresuid' not in s:
+                  continue
+              old1 = '        ksu_susfs_queue_extra_work();\n        return;\n    }\n\n    if (unlikely(is_uid_manager(new_uid)))'
+              new1 = '        ksu_susfs_queue_extra_work();\n        ksu_unmark_current();\n        return;\n    }\n\n    if (unlikely(is_uid_manager(new_uid)))'
+              old2 = '        ksu_susfs_queue_extra_work();\n        return;\n    }\n\n    if (ksu_is_allow_uid_for_current(new_uid))'
+              new2 = '        ksu_susfs_queue_extra_work();\n        ksu_unmark_current();\n        return;\n    }\n\n    if (ksu_is_allow_uid_for_current(new_uid))'
+              old3 = '    susfs_set_current_proc_no_su();\n}'
+              new3 = '    susfs_set_current_proc_no_su();\n    ksu_unmark_current();\n}'
+              assert old1 in s and old2 in s and old3 in s, f'pattern mismatch in {p}'
+              s = s.replace(old1, new1, 1).replace(old2, new2, 1).replace(old3, new3, 1)
+              p.write_text(s)
+              print(f'[+] Patched {p} to unmark non-root apps in ksu_handle_susfs_setresuid')
+          PY
+
       - name: Baseband Guard
         if: (contains(inputs.feature_set, 'BBG') || inputs.feature_set == 'All')
         uses: ./.github/actions/bbg
